@@ -670,6 +670,6 @@ public interface DateUtility {
     static int dateDifference(int from, int to) {
         LocalDate fromDate = DateUtility.date(from);
         LocalDate toDate = DateUtility.date(to);
-        return Days.daysBetween(fromDate, toDate).getDays();
+        return Math.abs(Days.daysBetween(fromDate, toDate).getDays());
     }
 }
