@@ -7,10 +7,13 @@ import au.com.eventsecretary.common.TimestampImpl;
 import au.com.eventsecretary.facility.site.Site;
 import au.com.eventsecretary.people.Address;
 import au.com.eventsecretary.people.States;
+import org.apache.commons.lang3.StringUtils;
 import org.joda.time.*;
 import org.joda.time.format.DateTimeFormat;
 
 import java.math.BigDecimal;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.util.*;
 
 /**
@@ -24,6 +27,19 @@ public interface DateUtility {
 
     int MINUTE = 100;
     int HOUR = MINUTE * 100;
+
+    SimpleDateFormat isoDateFormat = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'");
+
+    static Date parseIsoDate(String dateText) {
+        if (StringUtils.isBlank(dateText)) {
+            return null;
+        }
+        try {
+            return isoDateFormat.parse(dateText);
+        } catch (ParseException e) {
+            return null;
+        }
+    }
 
     static String smartTimestamp(Timestamp timestamp) {
         if (timestamp == null) {
