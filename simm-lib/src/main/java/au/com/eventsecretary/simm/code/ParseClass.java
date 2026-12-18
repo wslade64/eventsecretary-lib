@@ -2,13 +2,11 @@ package au.com.eventsecretary.simm.code;
 
 import au.com.auspost.simm.model.*;
 import au.com.eventsecretary.UnexpectedSystemException;
+import org.apache.commons.lang3.StringUtils;
 
-import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.ParameterizedType;
 import java.math.BigDecimal;
-import java.net.URI;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
@@ -16,6 +14,7 @@ import java.util.*;
 public class ParseClass {
     Map<Class<?>, ComplexType> classMap = new HashMap<>();
     List<ComplexType> classList = new ArrayList<>();
+    List<ComplexType> existing;
 
     public static ComplexType findComplexTypeByClass(List<ComplexType> list, Class<?> clazz) {
         return findComplexTypeById(list, id(clazz));
@@ -25,30 +24,54 @@ public class ParseClass {
         return list.stream().filter(ct -> ct.getId().equals(id)).findFirst().orElse(null);
     }
 
-    private ParseClass() {
+    public static ComplexType findComplexTypeByName(List<ComplexType> list, String name) {
+        return list.stream().filter(ct -> ct.getName().equals(name)).findFirst().orElse(null);
+    }
+
+    private ParseClass(List<ComplexType> existing) {
+        this.existing = existing;
     }
 
     private static String id(String value) {
         return UUID.nameUUIDFromBytes(value.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    private static String id(Class<?> clazz) {
+    public static String id(Class<?> clazz) {
         return id(clazz.toString());
     }
 
-    public static List<ComplexType> parseClass(Class<?> clazz) {
-        ParseClass parseClass = new ParseClass();
-        while (clazz != null) {
-            parseClass.processClass(clazz);
-            clazz = clazz.getSuperclass();
-            if (clazz == Object.class) {
-                clazz = null;
-            }
-        }
+    public static List<ComplexType> parseClass(Class<?> clazz, List<ComplexType> existing) {
+        ParseClass parseClass = new ParseClass(existing);
+        parseClass.parseClassAncestry(clazz);
         return parseClass.classList;
     }
 
+    private ComplexType parseClassAncestry(Class<?> clazz) {
+        ComplexType complexType = processClass(clazz);
+        Class<?> base = clazz.getSuperclass();
+        if (base != Object.class) {
+            ComplexType baseComplexType = parseClassAncestry(base);
+            complexType.setBaseClassifier(baseComplexType.getId());
+        }
+        return complexType;
+    }
+
     private ComplexType processClass(Class<?> clazz) {
+        ComplexType existingComplexType = findComplexTypeByName(existing, clazz.getName());
+        if (existingComplexType != null) {
+            return existingComplexType;
+        }
+
+        existingComplexType = findComplexTypeByName(existing, StringUtils.removeEnd(clazz.getName(), "Impl"));
+        if (existingComplexType != null) {
+             return existingComplexType;
+        }
+
+        existingComplexType = findComplexTypeByClass(classList, clazz);
+        if (existingComplexType != null) {
+            return existingComplexType;
+        }
+
         List<Attribute> attributes = processAttributes(clazz);
         ComplexType complexType = new ComplexTypeImpl();
         complexType.setId(id(clazz));
@@ -87,7 +110,19 @@ public class ParseClass {
         } else if (type == List.class) {
             if (field.getGenericType() instanceof ParameterizedType) {
                 ParameterizedType pType = (ParameterizedType) field.getGenericType();
-                Class<?> listType = (Class<?>) pType.getActualTypeArguments()[0];
+                java.lang.reflect.Type actualTypeArgument = pType.getActualTypeArguments()[0];
+                Class<?> listType = null;
+                if (actualTypeArgument instanceof Class) {
+                    listType = (Class<?>) actualTypeArgument;
+                    if (listType.getPackageName().startsWith("au.eventsecretary")) {
+                        processClass(listType);
+                    }
+                } else if (actualTypeArgument instanceof ParameterizedType){
+                    listType = (Class<?>) ((ParameterizedType) actualTypeArgument).getRawType();
+                    processInterface(listType);
+                } else {
+                    System.nanoTime();
+                }
                 mapType(field, attribute, listType);
                 attribute.setMaxCount(Integer.MAX_VALUE);
             }

@@ -1,49 +1,50 @@
 package au.com.eventsecretary.simm.code;
 
-import au.com.auspost.simm.model.Attribute;
-import au.com.auspost.simm.model.ComplexType;
-import au.com.auspost.simm.model.Documentation;
-import au.com.auspost.simm.model.Type;
+import au.com.auspost.simm.model.*;
 import au.com.eventsecretary.ResourceNotFoundException;
+import au.com.eventsecretary.common.IdentifiableImpl;
 import org.junit.Test;
+import org.junit.runners.model.TestClass;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 
 import static au.com.eventsecretary.simm.IdentifiableUtils.findByName;
 import static au.com.eventsecretary.simm.ModelUtils.findDocumentation;
+import static au.com.eventsecretary.simm.code.ParseClass.id;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 
 public class ParseClassTest {
     enum TestEnum {
-        @Input(alias="Value one")
+        @Input(alias = "Value one")
         valueOne,
-        @Input(alias="Value two")
+        @Input(alias = "Value two")
         valueTwo,
-        @Input(alias="Value three")
+        @Input(alias = "Value three")
         valueThree
     }
 
     public static class TestBase {
-        @Input(alias="String", required = false)
+        @Input(alias = "String", required = false)
         private String stringValue;
-        @Input(alias="Integer")
+        @Input(alias = "Integer")
         private int intValue;
-        @Input(alias="Boolean")
+        @Input(alias = "Boolean")
         private boolean booleanValue;
-        @Input(alias="BigDecimal")
+        @Input(alias = "BigDecimal")
         private BigDecimal decimalValue;
     }
 
     public static class TestEnumClass {
-        @Input(alias="Enum")
+        @Input(alias = "Enum")
         private TestEnum enumValue;
     }
 
-    public static class TestDerived extends TestBase{
-        @Input(alias="Sub One", required = false)
+    public static class TestDerived extends TestBase {
+        @Input(alias = "Sub One", required = false)
         private String subOne;
     }
 
@@ -64,21 +65,36 @@ public class ParseClassTest {
     }
 
     public static class Composite {
-        @Input(alias="test1")
+        @Input(alias = "test1")
         private TestInterface test1;
     }
 
     public static class ListClass {
-        @Input(alias="String List")
+        @Input(alias = "String List")
         private List<String> stringList;
 
-        @Input(alias="Object List")
+        @Input(alias = "Object List")
         private List<TestBase> objectList;
+    }
+
+    public static class ExistingClass {
+    }
+
+    public static class DerivedClass extends ExistingClass {
+    }
+
+    public interface BaseInterface {
+
+    }
+
+    public class ListOfInterface {
+        @Input(alias = "List of BaseInterface")
+        List<BaseInterface> list;
     }
 
     @Test
     public void testOne() {
-        List<ComplexType> complexTypeList = ParseClass.parseClass(TestBase.class);
+        List<ComplexType> complexTypeList = ParseClass.parseClass(TestBase.class, new ArrayList<>());
         assertThat(complexTypeList.size(), is(1));
 
         ComplexType complexType = complexTypeList.getFirst();
@@ -117,7 +133,7 @@ public class ParseClassTest {
 
     @Test
     public void testEnum() {
-        List<ComplexType> complexTypeList = ParseClass.parseClass(TestEnumClass.class);
+        List<ComplexType> complexTypeList = ParseClass.parseClass(TestEnumClass.class, new ArrayList<>());
         assertThat(complexTypeList.size(), is(2));
 
         ComplexType testEnumClass = ParseClass.findComplexTypeByClass(complexTypeList, TestEnumClass.class);
@@ -144,14 +160,22 @@ public class ParseClassTest {
 
     @Test
     public void testDerived() {
-        List<ComplexType> complexTypeList = ParseClass.parseClass(TestDerived.class);
+        List<ComplexType> complexTypeList = ParseClass.parseClass(TestDerived.class, new ArrayList<>());
 
         assertThat(complexTypeList.size(), is(2));
+
+        ComplexType testDerived = complexTypeList.stream().filter(complexType -> complexType.getName().equals(TestDerived.class.getName())).findFirst().orElse(null);
+        assertThat(testDerived, notNullValue());
+
+        ComplexType testBase = complexTypeList.stream().filter(complexType -> complexType.getName().equals(TestBase.class.getName())).findFirst().orElse(null);
+        assertThat(testDerived, notNullValue());
+        String classifier = testDerived.getBaseClassifier();
+        assertThat(classifier, is(testBase.getId()));
     }
 
     @Test
     public void testComposite() {
-        List<ComplexType> complexTypeList = ParseClass.parseClass(Composite.class);
+        List<ComplexType> complexTypeList = ParseClass.parseClass(Composite.class, new ArrayList<>());
         assertThat(complexTypeList.size(), is(4));
 
         ComplexType complexType = ParseClass.findComplexTypeByClass(complexTypeList, Composite.class);
@@ -179,7 +203,7 @@ public class ParseClassTest {
 
     @Test
     public void testList() {
-        List<ComplexType> complexTypes = ParseClass.parseClass(ListClass.class);
+        List<ComplexType> complexTypes = ParseClass.parseClass(ListClass.class, new ArrayList<>());
         assertThat(complexTypes.size(), is(2));
 
         ComplexType testBase = complexTypes.stream().filter(ct -> ct.getName().equals("au.com.eventsecretary.simm.code.ParseClassTest$TestBase")).findFirst().orElseThrow(() -> new ResourceNotFoundException("ListClass"));
@@ -197,5 +221,27 @@ public class ParseClassTest {
         assertThat(second.getClassifier(), is(testBase.getId()));
         assertThat(second.getMinCount(), is(1));
         assertThat(second.getMaxCount(), is(Integer.MAX_VALUE));
+    }
+
+    @Test
+    public void testExisting() {
+        List<ComplexType> existing = new ArrayList<>();
+        ComplexTypeImpl complexType = new ComplexTypeImpl();
+        complexType.setId(id(ExistingClass.class));
+        complexType.setName(ExistingClass.class.getName());
+        existing.add(complexType);
+
+        List<ComplexType> complexTypes = ParseClass.parseClass(DerivedClass.class, existing);
+
+        assertThat(complexTypes.size(), is(1));
+
+        ComplexType existingComplexType = ParseClass.findComplexTypeByClass(existing, ExistingClass.class);
+
+        assertThat(complexType == existingComplexType, is(true));
+    }
+
+    @Test
+    public void testListInterface() {
+        List<ComplexType> complexTypes = ParseClass.parseClass(ListOfInterface.class, new ArrayList<>());
     }
 }
